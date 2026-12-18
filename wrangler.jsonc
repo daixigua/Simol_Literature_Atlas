@@ -1,0 +1,7 @@
+{
+  "name": "simol-literature-atlas",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    "directory": "./public"
+  }
+}

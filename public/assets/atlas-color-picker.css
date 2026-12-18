@@ -1,0 +1,192 @@
+@font-face {
+  font-family: "Atlas Menu Chinese";
+  src: url("./atlas-menu-zh.woff2?v=7271662fadcb") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+3000-9FFF, U+FF00-FFEF;
+}
+
+.simol-color-picker {
+  --color-text: #243451;
+  --color-secondary: #50617a;
+  --color-surface: #fff;
+  --color-border: #cbd5e1;
+  --color-hover: #edf4ff;
+  --color-selected: #dce9ff;
+  --color-focus: #386ac0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-text);
+  font-family: "Atlas Menu Chinese", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.dark .simol-color-picker {
+  --color-text: #e2e8f0;
+  --color-secondary: #b9c6d7;
+  --color-surface: #172338;
+  --color-border: #475569;
+  --color-hover: #253753;
+  --color-selected: #2a4368;
+  --color-focus: #a5c8ff;
+}
+
+.simol-color-label {
+  white-space: nowrap;
+  color: var(--color-secondary);
+}
+
+.simol-color-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: clamp(126px, 25vw, 216px);
+  min-width: 0;
+  padding: 4px 9px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.simol-color-trigger::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-inline-end: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.simol-color-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.simol-color-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  box-shadow: 0 6px 20px rgb(15 23 42 / 16%);
+}
+
+.simol-color-option {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  text-align: left;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.simol-color-option[aria-selected="true"] { background: var(--color-selected); }
+.simol-color-option:hover { background: var(--color-hover); }
+.simol-color-trigger:focus-visible,
+.simol-color-option:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+
+.simol-color-primary { font-weight: 700; }
+.simol-color-branch { padding-inline-start: 19px; font-weight: 400; }
+.simol-color-suffix { color: var(--color-secondary); white-space: nowrap; }
+.simol-color-separator { margin-top: 3px; border-top: 1px solid var(--color-border); }
+
+.simol-chart-sidebar {
+  font-family: "Atlas Menu Chinese", system-ui, sans-serif;
+}
+
+.simol-field-picker .simol-color-trigger {
+  width: 100%;
+  min-height: 32px;
+  text-align: left;
+}
+
+#app, .embedding-atlas-root {
+  font-family: "Atlas Menu Chinese", system-ui, sans-serif;
+}
+
+.simol-document-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-family: "Atlas Menu Chinese", system-ui, sans-serif;
+}
+
+.simol-detail-caption {
+  color: #53647e;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.simol-document-title {
+  margin: 0 0 4px;
+  color: #18253a;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.simol-document-abstract {
+  margin: 0;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.simol-abstract-collapsed {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.simol-document-metadata {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 5px 0 0;
+}
+
+.simol-detail-value { margin: 0; overflow-wrap: anywhere; }
+
+.simol-document-link, .simol-abstract-toggle {
+  color: #174aae;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.simol-abstract-toggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.simol-document-scoring {
+  margin: 6px 0 0;
+  padding-top: 5px;
+  border-top: 1px solid #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dark .simol-detail-caption { color: #aebdd1; }
+.dark .simol-document-title { color: #edf2f8; }
+.dark .simol-document-link, .dark .simol-abstract-toggle { color: #b6d1ff; }
+.dark .simol-document-scoring { border-color: #475569; }

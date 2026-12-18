@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SIMOL 期刊文献图谱</title>
+    <style>
+      html,
+      body {
+        overscroll-behavior-x: none;
+      }
+      html, body { margin: 0; height: 100%; }
+      body {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        font: 13px/1.45 "Atlas Menu Chinese", system-ui, sans-serif;
+      }
+      #app { min-width: 0; min-height: 0; position: relative; }
+      #app > .fixed { position: absolute; }
+      .scoring-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 16px;
+        padding: 6px 14px;
+        border-bottom: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+      }
+      .scoring-bar button, .scoring-dialog button {
+        font: inherit;
+        font-weight: 650;
+        color: #174aae;
+        background: transparent;
+        border: 1px solid #aebed2;
+        border-radius: 5px;
+        padding: 3px 9px;
+        cursor: pointer;
+      }
+      .scoring-bar .language-switch { margin-inline-start: auto; }
+      .scoring-dialog {
+        box-sizing: border-box;
+        width: min(600px, calc(100vw - 32px));
+        max-height: calc(100dvh - 32px);
+        padding: 22px 24px;
+        background: #fff;
+        color: #172033;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+      }
+      .scoring-dialog::backdrop { background: #15203988; }
+      .scoring-dialog h2 { margin: 0; font-size: 19px; }
+      .scoring-dialog h3 { margin: 16px 0 4px; font-size: 14px; }
+      .scoring-dialog p { margin: 0; }
+      .scoring-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .scoring-dialog table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+      .scoring-dialog th, .scoring-dialog td { text-align: left; padding: 4px 0; border-bottom: 1px solid #e2e8f0; }
+      .scoring-dialog :is(th, td):last-child { text-align: right; }
+      @media (prefers-color-scheme: dark) {
+        .scoring-bar, .scoring-dialog { color: #e2e8f0; background: #152239; border-color: #475569; }
+        .scoring-bar button, .scoring-dialog button { color: #bfdbfe; border-color: #64748b; }
+        .scoring-dialog th, .scoring-dialog td { border-color: #475569; }
+      }
+    </style>
+    <link rel="stylesheet" crossorigin href="./assets/index-BcGq0RRP.css">
+    <link rel="stylesheet" href="./assets/atlas-color-picker.css?v=4081c05c0b0a">
+  </head>
+  <body>
+    <aside class="scoring-bar" aria-label="评分覆盖范围">
+      <button id="open-scoring-method" type="button">评分方法</button>
+      <span>期刊文献 <strong>10,479</strong> 篇 · <strong>8,480</strong> 篇有技术难度 · <strong>8,465</strong> 篇有引用影响力 · <strong>1,999</strong> 篇未纳入本次评分</span>
+      <button class="language-switch" id="switch-language" type="button" aria-label="切换到英文" lang="en">English</button>
+    </aside>
+    <div id="app" class="embedding-atlas-root"></div>
+    <dialog id="scoring-method" class="scoring-dialog" aria-labelledby="scoring-title">
+      <header>
+        <h2 id="scoring-title">文献评分方法</h2>
+        <form method="dialog"><button type="submit">关闭</button></form>
+      </header>
+      <h3>技术难度</h3>
+      <p>先在各自的评分主题内计算每个分项的百分位，再按下表加权。模型分项由 Qwen3-1.7B 对每篇文献的 8 个窗口计算下一词元预测损失，每个窗口长 384 个词元。原始模型难度为损失中位数加上第 90 百分位与中位数差值的四分之一。</p>
+      <table>
+        <thead><tr><th scope="col">分项</th><th scope="col">权重</th></tr></thead>
+        <tbody>
+          <tr><td>基础模型损失</td><td>55%</td></tr>
+          <tr><td>低频词比例</td><td>15%</td></tr>
+          <tr><td>每词词元数</td><td>10%</td></tr>
+          <tr><td>句长中位数</td><td>10%</td></tr>
+          <tr><td>公式密度</td><td>10%</td></tr>
+        </tbody>
+      </table>
+      <h3>引用影响力</h3>
+      <p>PageRank 使用原始 v4 快照中 9,136 篇已去重的文献及其 33,310 条语料内引用关系。引用影响力是同主题已匹配文献之间的 PageRank 百分位。</p>
+      <h3>综合难度</h3>
+      <p>综合难度为 85% 技术难度加 15% 引用影响力百分位。15 篇文献缺少可靠的 OpenAlex 匹配，综合分使用其主题的引用百分位中位数。这些文献单独的引用影响力留空。</p>
+    </dialog>
+    <template id="english-interface">
+<aside class="scoring-bar" aria-label="Score coverage">
+  <button id="open-scoring-method" type="button">Scoring method</button>
+  <span><strong>10,479</strong> journal documents · <strong>8,480</strong> with technical scores · <strong>8,465</strong> with citation impact scores · <strong>1,999</strong> outside the scoring snapshot</span>
+  <button class="language-switch" id="switch-language" type="button" aria-label="Switch to Chinese" lang="zh-CN">中文</button>
+</aside>
+<dialog id="scoring-method" class="scoring-dialog" aria-labelledby="scoring-title">
+  <header>
+    <h2 id="scoring-title">How documents are scored</h2>
+    <form method="dialog"><button type="submit">Close</button></form>
+  </header>
+  <h3>Technical difficulty</h3>
+  <p>Each component is ranked within its scoring topic and weighted as shown below. Qwen3-1.7B predicts the next token in eight 384-token windows per paper. The model score is the median loss plus one quarter of the gap between the 90th-percentile and median losses.</p>
+  <table>
+    <thead><tr><th scope="col">Component</th><th scope="col">Weight</th></tr></thead>
+    <tbody>
+      <tr><td>Base-model loss</td><td>55%</td></tr>
+      <tr><td>Rare-term ratio</td><td>15%</td></tr>
+      <tr><td>Tokens per word</td><td>10%</td></tr>
+      <tr><td>Median sentence length</td><td>10%</td></tr>
+      <tr><td>Formula density</td><td>10%</td></tr>
+    </tbody>
+  </table>
+  <h3>Citation impact</h3>
+  <p>PageRank uses 33,310 citation links among 9,136 deduplicated documents in the original v4 snapshot. The citation impact score is the PageRank percentile among matched papers in the same topic.</p>
+  <h3>Combined difficulty</h3>
+  <p>The combined score uses 85% technical difficulty and 15% citation impact percentile. For 15 papers without a reliable OpenAlex match, it uses the topic median citation percentile. Those papers have a blank citation impact score.</p>
+</dialog>
+    </template>
+    <script type="module">
+      const pageUrl = new URL(window.location.href);
+      const english = pageUrl.searchParams.get("lang") === "en";
+      if (english) {
+        document.documentElement.lang = "en";
+        document.title = "SIMOL Journal Literature Atlas";
+        const content = document.getElementById("english-interface").content.cloneNode(true);
+        document.querySelector(".scoring-bar").replaceWith(content.querySelector("aside"));
+        document.getElementById("scoring-method").replaceWith(content.querySelector("dialog"));
+      }
+
+      document.getElementById("open-scoring-method").addEventListener("click", () => {
+        document.getElementById("scoring-method").showModal();
+      });
+
+      const languageButton = document.getElementById("switch-language");
+      languageButton.addEventListener("click", async () => {
+        languageButton.disabled = true;
+        try {
+          await window.simolSaveView?.();
+        } finally {
+          const nextUrl = new URL(window.location.href);
+          if (english) nextUrl.searchParams.delete("lang");
+          else nextUrl.searchParams.set("lang", "en");
+          window.location.assign(nextUrl.href);
+        }
+      });
+
+      const entry = english ? "./assets/index-en-c30e99b968fa.js" : "./assets/index-zh-c1b4c486d85e.js";
+      try {
+        await import(entry);
+      } catch {
+        const container = document.getElementById("app");
+        const status = document.createElement("p");
+        status.setAttribute("role", "alert");
+        status.textContent = english ? "The atlas failed to load. " : "图谱加载失败。";
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = english ? "Retry" : "重新加载";
+        retry.addEventListener("click", () => location.reload());
+        status.appendChild(retry);
+        container.replaceChildren(status);
+      }
+    </script>
+  </body>
+</html>

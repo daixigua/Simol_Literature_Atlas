@@ -1,0 +1,4 @@
+.ipynb_checkpoints/
+.wrangler/
+node_modules/
+.env

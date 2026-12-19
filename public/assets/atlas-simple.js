@@ -1,0 +1,318 @@
+const url = new URL(location.href);
+const english = url.searchParams.get("lang") === "en";
+const tr = (zh, en) => english ? en : zh;
+document.documentElement.lang = english ? "en" : "zh-CN";
+document.title = tr("SIMOL 文献筛选", "SIMOL Literature Browser");
+
+const $ = id => document.getElementById(id);
+const embedded = $("simple-embedded-data");
+const inline = embedded ? JSON.parse(embedded.textContent) : null;
+const labels = {
+  "full-view": ["完整版", "Full atlas"], "page-title": ["文献筛选 · 简洁版", "Literature browser · Simple view"],
+  "language-switch": ["English", "中文"], "filter-title": ["筛选条件", "Filters"],
+  "reset": ["重置", "Reset"], "search-label": ["搜索标题或期刊", "Search titles or journals"],
+  "add-filter": ["+ 添加筛选条件", "+ Add filter"], "filter-help": ["同时满足所有筛选条件。", "Match all filter conditions."],
+  "sort-title": ["排序", "Sort"], "sort-label": ["排序依据", "Sort by"],
+  "direction-label": ["排序方向", "Sort direction"], "results-title": ["筛选结果", "Results"],
+  "prev": ["上一页", "Previous"], "next": ["下一页", "Next"],
+  "loading": ["正在加载文献数据…", "Loading literature…"],
+};
+for (const [id, pair] of Object.entries(labels)) $(id).textContent = tr(...pair);
+$("language-switch").lang = english ? "zh-CN" : "en";
+$("full-view").href = (inline ? "./jupyter.html" : "./index.html") + (english ? "?lang=en" : "");
+$("search").placeholder = tr("输入关键词", "Enter keywords");
+$("sort-direction").options[0].textContent = tr("从高到低 / Z–A", "Highest first / Z–A");
+$("sort-direction").options[1].textContent = tr("从低到高 / A–Z", "Lowest first / A–Z");
+$("pages").setAttribute("aria-label", tr("分页", "Pagination"));
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function option(value, text) {
+  const item = element("option", "", text);
+  item.value = value;
+  return item;
+}
+async function packed(name) {
+  let bytes;
+  if (inline) {
+    bytes = Uint8Array.from(atob(inline[name]), character => character.charCodeAt(0));
+  } else {
+    const response = await fetch(new URL("./data/simple/" + name, location.href));
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    bytes = new Uint8Array(await response.arrayBuffer());
+  }
+  if (bytes[0] === 31 && bytes[1] === 139) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).json();
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const numberFormat = new Intl.NumberFormat(english ? "en" : "zh-CN", {maximumFractionDigits: 6});
+const count = n => n.toLocaleString(english ? "en" : "zh-CN");
+const missing = value => value === null || value === undefined || value === "";
+const missingLabel = tr("缺失", "Missing");
+
+async function start() {
+  const pickerUrl = inline ? URL.createObjectURL(new Blob([inline.picker], {type:"text/javascript"})) : new URL("./atlas-color-picker.js", import.meta.url);
+  const [{fieldOptions, atlasValue, atlasCategoryColor}, data] = await Promise.all([import(pickerUrl), packed("index.json.packed")]);
+  if (inline) URL.revokeObjectURL(pickerUrl);
+  const {columns, rows, abstractChunkSize} = data;
+  const index = new Map(columns.map((name, i) => [name, i]));
+  const get = (row, field) => row[index.get(field)];
+  const categoryFields = new Set(["Technical difficulty tier", "Combined difficulty tier", "Scoring topic", "Corpus source and discipline"]);
+  const integerFields = new Set(["Publication year", "Citations within snapshot"]);
+  const fields = fieldOptions(columns.slice(6, -1).map(name => ({
+    name, jsType: categoryFields.has(name) ? "string" : "number",
+    type: categoryFields.has(name) ? "VARCHAR" : integerFields.has(name) ? "INTEGER" : "DOUBLE",
+  })));
+  const names = new Map(fields.map(field => [field.value, field.label.replace(/（[^）]*）$| \([^)]*\)$/g, "")]));
+  names.set("Title", tr("文章标题", "Title"));
+  const fieldName = name => names.get(name) || name;
+  const format = (field, value) => {
+    if (missing(value)) return missingLabel;
+    if (typeof value === "number") {
+      if (field === "Publication year") return String(value);
+      return value !== 0 && Math.abs(value) < 0.000001 ? value.toExponential(4) : numberFormat.format(value);
+    }
+    return atlasValue(field, value);
+  };
+  const categoryChoices = new Map([...categoryFields].map(field => [
+    field, [...new Set(rows.map(row => get(row, field)).filter(value => !missing(value)))]
+      .sort((a,b) => format(field,a).localeCompare(format(field,b), document.documentElement.lang)),
+  ]));
+  function populateFields(select, includeTitle = false) {
+    for (const field of fields) {
+      const item = option(field.value, field.label + (field.suffix ? " -- " + field.suffix : ""));
+      if (field.primary) item.style.fontWeight = "bold";
+      select.append(item);
+    }
+    if (includeTitle) select.append(option("Title", fieldName("Title")));
+  }
+  const defaultState = () => ({search:"", filters:[], sort:"Combined difficulty", direction:"desc", page:0});
+  let state = defaultState();
+  try {
+    const saved = JSON.parse(decodeURIComponent(url.hash.slice(1)));
+    if (typeof saved.search === "string") state.search = saved.search;
+    if (names.has(saved.sort)) state.sort = saved.sort;
+    if (saved.direction === "asc") state.direction = "asc";
+    if (Array.isArray(saved.filters)) state.filters = saved.filters.filter(f => f && names.has(f.field) && f.field !== "Title").map(f => ({
+      field:f.field, value:typeof f.value === "string" ? f.value : "", mode:["range","present","missing"].includes(f.mode) ? f.mode : "range",
+      min:typeof f.min === "string" ? f.min : "", max:typeof f.max === "string" ? f.max : "",
+    }));
+    if (Number.isSafeInteger(saved.page) && saved.page >= 0) state.page = saved.page;
+  } catch {}
+  const newFilter = field => ({field, value:"", mode:"range", min:"", max:""});
+  function saveState() {
+    const next = new URL(location.href);
+    next.hash = encodeURIComponent(JSON.stringify(state));
+    try { history.replaceState(null, "", next.href); } catch {}
+    if (english) next.searchParams.delete("lang");
+    else next.searchParams.set("lang", "en");
+    $("language-switch").href = next.href;
+  }
+  function changed() { state.page = 0; render(); }
+  function buildFilters() {
+    const boxes = state.filters.map((filter, position) => {
+      const box = element("div", "filter");
+      const row = element("div", "filter-row");
+      const select = element("select");
+      select.setAttribute("aria-label", tr("筛选字段", "Filter field") + " " + (position + 1));
+      populateFields(select);
+      select.value = filter.field;
+      select.addEventListener("change", () => { state.filters[position] = newFilter(select.value); buildFilters(); changed(); });
+      const remove = element("button", "remove", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", tr("删除筛选条件", "Remove filter") + " " + (position + 1));
+      remove.addEventListener("click", () => {state.filters.splice(position, 1); buildFilters(); changed();});
+      row.append(select, remove);
+      box.append(row);
+      if (categoryFields.has(filter.field)) {
+        const label = element("label", "", tr("类别", "Category"));
+        label.htmlFor = "category-" + position;
+        const input = element("select");
+        input.id = label.htmlFor;
+        input.append(option("", tr("不限", "Any")), option("missing", missingLabel));
+        for (const value of categoryChoices.get(filter.field)) input.append(option("value:" + value, format(filter.field, value)));
+        input.value = filter.value;
+        if (input.selectedIndex < 0) {filter.value = ""; input.value = "";}
+        input.addEventListener("change", () => {filter.value = input.value; changed();});
+        box.append(label, input);
+      } else {
+        const label = element("label", "", tr("数值条件", "Value condition"));
+        label.htmlFor = "mode-" + position;
+        const input = element("select");
+        input.id = label.htmlFor;
+        input.append(option("range", tr("数值范围", "Range")), option("present", tr("有数值", "Has value")), option("missing", missingLabel));
+        input.value = filter.mode;
+        input.addEventListener("change", () => {filter.mode = input.value; buildFilters(); changed();});
+        box.append(label,input);
+        if (filter.mode === "range") {
+          const bounds = element("div", "bounds");
+          for (const [key, name] of [["min",tr("最小值（含）","Min (inclusive)")],["max",tr("最大值（含）","Max (inclusive)")]]) {
+            const wrapper = element("div");
+            const label = element("label","",name);
+            const bound = element("input");
+            bound.id = key + "-" + position;
+            label.htmlFor = bound.id;
+            bound.type = "number";
+            bound.step = "any";
+            bound.placeholder = tr("不限","Any");
+            bound.value = filter[key];
+            bound.addEventListener("input", () => {filter[key] = bound.value; changed();});
+            wrapper.append(label,bound);
+            bounds.append(wrapper);
+          }
+          box.append(bounds);
+        }
+      }
+      return box;
+    });
+    $("filters").replaceChildren(...boxes);
+  }
+  const active = filter => categoryFields.has(filter.field) ? !!filter.value : filter.mode !== "range" || !!(filter.min || filter.max);
+  function matches(row, filter) {
+    const value = get(row, filter.field);
+    if (categoryFields.has(filter.field)) return filter.value === "missing" ? missing(value) : filter.value === "value:" + value;
+    if (filter.mode === "missing") return missing(value);
+    if (missing(value)) return false;
+    if (filter.mode === "present") return true;
+    return (!filter.min || value >= Number(filter.min)) && (!filter.max || value <= Number(filter.max));
+  }
+  function describe(filter) {
+    const name = fieldName(filter.field);
+    if (categoryFields.has(filter.field)) return name + " = " + (filter.value === "missing" ? missingLabel : format(filter.field,filter.value.slice(6)));
+    if (filter.mode === "missing") return name + " = " + missingLabel;
+    if (filter.mode === "present") return name + " · " + tr("有数值","Has value");
+    return [filter.min && filter.min + " ≤", name, filter.max && "≤ " + filter.max].filter(Boolean).join(" ");
+  }
+  const abstracts = new Map();
+  async function fullAbstract(row) {
+    const id = get(row, "__row_index__");
+    const chunk = Math.floor(id / abstractChunkSize);
+    if (!abstracts.has(chunk)) {
+      const promise = packed("abstracts-" + String(chunk).padStart(3,"0") + ".json.packed");
+      abstracts.set(chunk,promise);
+      promise.catch(() => abstracts.delete(chunk));
+    }
+    return (await abstracts.get(chunk))[id % abstractChunkSize];
+  }
+  function safeUrl(value) {
+    try {
+      const parsed = new URL(value);
+      if (["http:","https:"].includes(parsed.protocol) && !parsed.username && !parsed.password) return parsed;
+    } catch {}
+    return null;
+  }
+  function makeCard(row, highlighted) {
+    const card = element("article","article");
+    card.append(element("h3","",get(row,"Title") || tr("原记录未提供标题","Title unavailable")));
+    const info = element("div","article-info");
+    let date = get(row,"__document_publication_date") || get(row,"Publication year");
+    if (english && typeof date === "string") {
+      const match = /^(\d{4}) 年(?: (\d{1,2}) 月)?(?: (\d{1,2}) 日)?$/.exec(date);
+      if (match) date = match.slice(1).filter(Boolean).map(part => part.padStart(2,"0")).join("-");
+    }
+    info.append(element("span","",String(date || missingLabel)), element("span","",get(row,"Journal") || missingLabel));
+    const source = get(row,"Corpus source and discipline");
+    if (!missing(source)) {
+      const badge = element("span","discipline");
+      const dot = element("i");
+      dot.style.background = atlasCategoryColor("Corpus source and discipline",source,"#a6a6a6");
+      badge.append(dot, document.createTextNode(format("Corpus source and discipline",source)));
+      info.append(badge);
+    }
+    const original = safeUrl(get(row,"__document_original_link"));
+    const record = safeUrl(get(row,"Publication URL"));
+    const destination = original || record;
+    if (destination) {
+      const link = element("a","",original ? tr("打开原文","Open original") : tr("查看文献记录","View document record"));
+      link.href = destination.href; link.target = "_blank"; link.rel = "noopener noreferrer"; info.append(link);
+    }
+    card.append(info);
+    const preview = get(row,"abstract_preview");
+    const abstract = element("p","abstract collapsed",preview || tr("原记录未提供摘要。","Abstract unavailable."));
+    card.append(abstract);
+    if (preview) {
+      const toggle = element("button","text-button abstract-toggle",tr("展开摘要","Show full abstract"));
+      toggle.type = "button"; toggle.setAttribute("aria-expanded","false");
+      toggle.addEventListener("click", async () => {
+        if (toggle.getAttribute("aria-expanded") === "true") {
+          abstract.textContent = preview; abstract.classList.add("collapsed");
+          toggle.setAttribute("aria-expanded","false"); toggle.textContent = tr("展开摘要","Show full abstract"); return;
+        }
+        toggle.disabled = true; toggle.textContent = tr("正在加载…","Loading…");
+        try {
+          abstract.textContent = await fullAbstract(row) || preview;
+          abstract.classList.remove("collapsed"); toggle.setAttribute("aria-expanded","true");
+          toggle.textContent = tr("收起摘要","Collapse abstract");
+        } catch { toggle.textContent = tr("加载失败，重试","Load failed, retry"); }
+        finally { toggle.disabled = false; }
+      });
+      card.append(toggle);
+    }
+    const metrics = element("div","metrics");
+    const metricFields = new Set([...highlighted,"Combined difficulty","Technical difficulty","Citation impact percentile","Journal Impact Factor"]);
+    metricFields.delete("Title");
+    for (const field of metricFields) {
+      const metric = element("span","metric"+(highlighted.has(field)?" active":""));
+      metric.append(document.createTextNode(fieldName(field)),element("strong","",format(field,get(row,field))));
+      metrics.append(metric);
+    }
+    card.append(metrics);
+    return card;
+  }
+  const PAGE_SIZE = 20;
+  function render() {
+    const filters = state.filters.filter(active);
+    const search = state.search.trim().toLocaleLowerCase();
+    const selected = rows.filter(row => (!search || [get(row,"Title"),get(row,"Journal")].some(value => value?.toLocaleLowerCase().includes(search))) && filters.every(filter => matches(row,filter)));
+    const direction = state.direction === "asc" ? 1 : -1;
+    selected.sort((a,b) => {
+      const left = get(a,state.sort), right = get(b,state.sort);
+      if (missing(left)) return missing(right) ? 0 : 1;
+      if (missing(right)) return -1;
+      return direction * (typeof left === "number" ? left-right : format(state.sort,left).localeCompare(format(state.sort,right),document.documentElement.lang));
+    });
+    const totalPages = Math.ceil(selected.length / PAGE_SIZE);
+    state.page = Math.min(state.page, Math.max(0,totalPages-1));
+    const start = state.page * PAGE_SIZE;
+    $("result-count").textContent = tr("符合条件 "+count(selected.length)+" / "+count(rows.length)+" 篇文献",""+count(selected.length)+" of "+count(rows.length)+" articles match") + (selected.length ? tr(" · 显示 "," · Showing ")+count(start+1)+"–"+count(Math.min(start+PAGE_SIZE,selected.length)) : "");
+    const descriptions = [...filters.map(describe)];
+    if (search) descriptions.unshift(tr("关键词：","Keyword: ")+state.search.trim());
+    descriptions.push(tr("排序：","Sort: ")+fieldName(state.sort)+" "+(state.direction === "asc" ? "↑" : "↓"));
+    $("active-conditions").replaceChildren(...descriptions.map(value => element("span","condition",value)));
+    const highlighted = new Set([...filters.map(filter => filter.field),state.sort]);
+    $("articles").replaceChildren(...(selected.length ? selected.slice(start,start+PAGE_SIZE).map(row => makeCard(row,highlighted)) : [element("p","empty",tr("没有符合条件的文献，请调整筛选条件。","No matching articles. Adjust your filters."))]));
+    $("pages").hidden = totalPages <= 1;
+    $("prev").disabled = state.page === 0;
+    $("next").disabled = state.page + 1 >= totalPages;
+    $("page-count").textContent = count(state.page+1)+" / "+count(Math.max(1,totalPages));
+    saveState();
+  }
+  $("search").value = state.search;
+  populateFields($("sort-field"),true);
+  $("sort-field").value = state.sort;
+  $("sort-direction").value = state.direction;
+  $("search").addEventListener("input", () => {state.search = $("search").value; changed();});
+  $("sort-field").addEventListener("change", () => {state.sort = $("sort-field").value; changed();});
+  $("sort-direction").addEventListener("change", () => {state.direction = $("sort-direction").value; changed();});
+  $("add-filter").addEventListener("click", () => {state.filters.push(newFilter(fields.find(field => !state.filters.some(f => f.field === field.value))?.value || fields[0].value)); buildFilters(); changed();});
+  $("reset").addEventListener("click", () => {state = defaultState(); $("search").value = ""; $("sort-field").value = state.sort; $("sort-direction").value = state.direction; buildFilters(); render();});
+  for (const [id,offset] of [["prev",-1],["next",1]]) $(id).addEventListener("click", () => {state.page+=offset; render(); $("results-title").scrollIntoView({block:"center"});});
+  buildFilters();
+  render();
+  $("loading").hidden = true;
+  $("browser").hidden = false;
+}
+
+start().catch(error => {
+  console.error(error);
+  $("loading").textContent = tr("文献加载失败。","Failed to load literature. ");
+  const retry = element("button","",tr("重新加载","Retry"));
+  retry.addEventListener("click", () => location.reload());
+  $("loading").append(retry);
+});

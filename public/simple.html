@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIMOL 文献筛选</title>
+  <link rel="stylesheet" href="./assets/atlas-simple.css?v=084950bf41ff">
+</head>
+<body>
+  <header class="topbar">
+    <a id="full-view" class="button" href="./index.html">完整版</a>
+    <strong id="page-title">文献筛选 · 简洁版</strong>
+    <a id="language-switch" class="button" href="?lang=en" lang="en">English</a>
+  </header>
+  <main id="browser" hidden>
+    <aside class="controls">
+      <div class="heading"><h2 id="filter-title">筛选条件</h2><button id="reset" class="text-button" type="button">重置</button></div>
+      <label for="search" id="search-label">搜索标题或期刊</label>
+      <input type="search" id="search" placeholder="输入关键词">
+      <div id="filters"></div>
+      <button type="button" id="add-filter" class="add-filter">+ 添加筛选条件</button>
+      <p id="filter-help" class="muted">同时满足所有筛选条件。</p>
+      <h2 id="sort-title">排序</h2>
+      <label for="sort-field" id="sort-label">排序依据</label>
+      <select id="sort-field"></select>
+      <label for="sort-direction" id="direction-label">排序方向</label>
+      <select id="sort-direction"><option value="desc">从高到低</option><option value="asc">从低到高</option></select>
+    </aside>
+    <section class="results" aria-labelledby="results-title">
+      <div class="results-header">
+        <h1 id="results-title">筛选结果</h1>
+        <p id="result-count" role="status"></p>
+        <div id="active-conditions" class="conditions"></div>
+      </div>
+      <div id="articles"></div>
+      <nav id="pages" aria-label="分页">
+        <button id="prev" type="button">上一页</button><span id="page-count"></span><button id="next" type="button">下一页</button>
+      </nav>
+    </section>
+  </main>
+  <div id="loading" role="status">正在加载文献数据…</div>
+  <script type="module" src="./assets/atlas-simple.js?v=89a56ef2a8ca"></script>
+</body>
+</html>

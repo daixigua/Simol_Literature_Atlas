@@ -72,7 +72,7 @@ export function mountDocumentDetails(anchor) {
 
   const toggle = element("button", "simol-abstract-toggle", localized("展开摘要", "Show full abstract"));
   toggle.type = "button";
-  toggle.setAttribute("aria-expanded", "true");
+  toggle.setAttribute("aria-expanded", "false");
 
   function setExpanded(value) {
     toggle.setAttribute("aria-expanded", String(value));
@@ -130,7 +130,7 @@ export function mountDocumentDetails(anchor) {
       if (fields.Title !== previousTitle || text !== previousAbstract || !abstract.textContent) {
         abstract.textContent = text || localized("原记录未提供摘要。", "Abstract unavailable.");
         toggle.hidden = !text || text.length <= 240;
-        setExpanded(true);
+        setExpanded(false);
         panel.scrollTop = 0;
         previousTitle = fields.Title;
         previousAbstract = text;

@@ -27,7 +27,7 @@
         background: #f8fafc;
         color: #334155;
       }
-      .scoring-bar button, .scoring-dialog button {
+      .scoring-bar button, .scoring-bar .mode-switch, .scoring-dialog button {
         font: inherit;
         font-weight: 650;
         color: #174aae;
@@ -37,7 +37,7 @@
         padding: 3px 9px;
         cursor: pointer;
       }
-      .scoring-bar .language-switch { margin-inline-start: auto; }
+      .scoring-bar .mode-switch { margin-inline-start: auto; text-decoration: none; }
       .scoring-dialog {
         box-sizing: border-box;
         width: min(600px, calc(100vw - 32px));
@@ -58,7 +58,7 @@
       .scoring-dialog :is(th, td):last-child { text-align: right; }
       @media (prefers-color-scheme: dark) {
         .scoring-bar, .scoring-dialog { color: #e2e8f0; background: #152239; border-color: #475569; }
-        .scoring-bar button, .scoring-dialog button { color: #bfdbfe; border-color: #64748b; }
+        .scoring-bar button, .scoring-bar .mode-switch, .scoring-dialog button { color: #bfdbfe; border-color: #64748b; }
         .scoring-dialog th, .scoring-dialog td { border-color: #475569; }
       }
     </style>
@@ -69,6 +69,7 @@
     <aside class="scoring-bar" aria-label="评分覆盖范围">
       <button id="open-scoring-method" type="button">评分方法</button>
       <span>期刊文献 <strong>36,016</strong> 篇 · <strong>36,016</strong> 篇有技术难度 · <strong>36,015</strong> 篇有引用影响力 · <strong>1</strong> 篇使用主题中位数补齐综合分</span>
+      <a class="mode-switch" id="switch-view" href="./simple.html">简洁版</a>
       <button class="language-switch" id="switch-language" type="button" aria-label="切换到英文" lang="en">English</button>
     </aside>
     <div id="app" class="embedding-atlas-root"></div>
@@ -98,6 +99,7 @@
 <aside class="scoring-bar" aria-label="Score coverage">
   <button id="open-scoring-method" type="button">Scoring method</button>
   <span><strong>36,016</strong> journal documents · <strong>36,016</strong> with technical scores · <strong>36,015</strong> with citation impact scores · <strong>1</strong> with citation impact imputed for the combined score</span>
+  <a class="mode-switch" id="switch-view" href="./simple.html?lang=en">Simple view</a>
   <button class="language-switch" id="switch-language" type="button" aria-label="Switch to Chinese" lang="zh-CN">中文</button>
 </aside>
 <dialog id="scoring-method" class="scoring-dialog" aria-labelledby="scoring-title">
@@ -138,6 +140,9 @@
         document.getElementById("scoring-method").showModal();
       });
 
+      if (window.origin === "null" || pageUrl.pathname.endsWith("/jupyter.html")) {
+        document.getElementById("switch-view").href = english ? "./simple-jupyter.html?lang=en" : "./simple-jupyter.html";
+      }
       const languageButton = document.getElementById("switch-language");
       languageButton.addEventListener("click", async () => {
         languageButton.disabled = true;
@@ -151,7 +156,7 @@
         }
       });
 
-      const entry = english ? "./assets/index-en-657b3baeb478.js" : "./assets/index-zh-0f6f413073a9.js";
+      const entry = english ? "./assets/index-en-82a54f926c28.js" : "./assets/index-zh-b929c518ecfe.js";
       try {
         await import(entry);
       } catch {

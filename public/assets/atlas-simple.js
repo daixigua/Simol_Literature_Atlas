@@ -331,7 +331,7 @@ async function start() {
     panel.hidden = false;
     content.classList.remove("reader-pdf-mode");
     content.replaceChildren(element("h2", "", get(row,"Title")),
-      element("p", "muted", tr("正在读取原文 PDF…", "Loading article PDF…")));
+      element("p", "muted", pdfState(row) === "p" ? tr("正在优先获取并核验原文 PDF…", "Fetching and verifying this PDF…") : tr("正在读取原文 PDF…", "Loading article PDF…")));
     content.scrollTop = 0;
     try {
       const documentUrl = new URL("./api/document/" + get(row,"__row_index__"), location.href);
@@ -348,6 +348,7 @@ async function start() {
       if (!response.ok) throw new Error("HTTP " + response.status);
       const documentData = await response.json();
       if (controller.signal.aborted) return;
+      if (pdfState(row) === "p" && !documentData.pending) refreshPdfs();
       if (!documentData.has_pdf) {
         const message = documentData.pending
           ? tr("这篇文献的 PDF 正在收集中，请稍后再查看。", "This PDF is still being collected. Please check again later.")
@@ -403,7 +404,7 @@ async function start() {
     info.append(element("span","",String(date || missingLabel)), element("span","",get(row,"Journal") || missingLabel));
     if (readerEnabled) {
       const read = element("button", "text-button read-fulltext", pdfState(row) === "n" ? tr("暂无 PDF", "PDF unavailable")
-        : pdfState(row) === "p" ? tr("PDF 收集中", "PDF pending") : tr("阅读 PDF", "Read PDF"));
+        : pdfState(row) === "p" ? tr("优先获取 PDF", "Fetch PDF") : tr("阅读 PDF", "Read PDF"));
       read.type = "button";
       read.addEventListener("click", () => openReader(row));
       info.append(read);

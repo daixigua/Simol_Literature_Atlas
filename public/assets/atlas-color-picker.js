@@ -39,6 +39,7 @@ const groups = [
       ["Publisher", "出版机构"],
       ["Combined difficulty tier", "综合难度档位"],
       ["Scoring topic", "评分主题"],
+      ["Corpus source and discipline", "语料来源与学科"],
     ],
   },
 ];
@@ -286,7 +287,16 @@ const sidebarLabels = new Map(Object.entries({
   "Disease, biomarkers, and medical applications": "疾病标志物医学应用",
   "Nanomaterials and quantum photonics": "纳米材料量子光子",
   "Non-optical and multimodal imaging": "非光学多模态成像",
-  "Omics, spatial biology, and bioinformatics": "组学空间生物信息"
+  "Omics, spatial biology, and bioinformatics": "组学空间生物信息",
+  "v4": "v4",
+  "v5 · Chemistry": "v5 · 化学",
+  "v5 · Materials & Nanoscience": "v5 · 材料与纳米科学",
+  "v5 · Physics & Complex Systems": "v5 · 物理与复杂系统",
+  "v5 · Optics & Photonics": "v5 · 光学与光子学",
+  "v5 · Life Sciences & Medicine": "v5 · 生命科学与医学",
+  "v5 · Mathematics & Statistics": "v5 · 数学与统计学",
+  "v5 · Computer Science & AI": "v5 · 计算机科学与人工智能",
+  "v5 · Instrumentation & Engineering": "v5 · 仪器与工程科学"
 }));
 for (const {fields, branches = []} of groups) {
   for (const [name, label] of [...fields, ...branches]) sidebarLabels.set(name, label);
@@ -502,9 +512,60 @@ const categoryValues = {
   "OpenAlex match review": new Map([["Title mismatch", "标题匹配待复核"]]),
 };
 
-const knownSidebarCategories = new Set(["Technical difficulty tier", "Combined difficulty tier", "Scoring topic"]);
+const knownSidebarCategories = new Set(["Technical difficulty tier", "Combined difficulty tier", "Scoring topic", "Corpus source and discipline"]);
 export function atlasValue(column, value) {
   if (english) return value;
   if (knownSidebarCategories.has(column)) return sidebarText(value);
   return categoryValues[column]?.get(value) ?? value;
+}
+
+
+const corpusDisciplinePalette = new Map([
+  [
+    "v4",
+    "#a6a6a6"
+  ],
+  [
+    "v5 · Chemistry",
+    "#e15759"
+  ],
+  [
+    "v5 · Materials & Nanoscience",
+    "#f28e2b"
+  ],
+  [
+    "v5 · Physics & Complex Systems",
+    "#59a14f"
+  ],
+  [
+    "v5 · Optics & Photonics",
+    "#4e79a7"
+  ],
+  [
+    "v5 · Life Sciences & Medicine",
+    "#b07aa1"
+  ],
+  [
+    "v5 · Mathematics & Statistics",
+    "#edc949"
+  ],
+  [
+    "v5 · Computer Science & AI",
+    "#76b7b2"
+  ],
+  [
+    "v5 · Instrumentation & Engineering",
+    "#9c755f"
+  ]
+]);
+const corpusDisciplineOrder = [...corpusDisciplinePalette.keys()];
+
+export function atlasCategoryColor(column, value, fallback) {
+  return column === "Corpus source and discipline"
+    ? corpusDisciplinePalette.get(value) ?? fallback
+    : fallback;
+}
+
+export function atlasDisciplineOrder(value) {
+  return corpusDisciplineOrder.indexOf(value);
 }

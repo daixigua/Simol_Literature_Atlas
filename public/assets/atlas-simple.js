@@ -7,6 +7,7 @@ document.title = tr("SIMOL 文献筛选", "SIMOL Literature Browser");
 const $ = id => document.getElementById(id);
 const embedded = $("simple-embedded-data");
 const inline = embedded ? JSON.parse(embedded.textContent) : null;
+const readerEnabled = document.querySelector('meta[name="atlas-reader"]')?.content === "enabled";
 const labels = {
   "full-view": ["完整版", "Full atlas"], "page-title": ["文献筛选 · 简洁版", "Literature browser · Simple view"],
   "language-switch": ["English", "中文"], "filter-title": ["筛选条件", "Filters"],
@@ -15,6 +16,7 @@ const labels = {
   "sort-title": ["排序", "Sort"], "sort-label": ["排序依据", "Sort by"],
   "direction-label": ["排序方向", "Sort direction"], "results-title": ["筛选结果", "Results"],
   "prev": ["上一页", "Previous"], "next": ["下一页", "Next"],
+  "reader-heading": ["库内全文", "Library full text"], "close-reader": ["关闭", "Close"],
   "loading": ["正在加载文献数据…", "Loading literature…"],
 };
 for (const [id, pair] of Object.entries(labels)) $(id).textContent = tr(...pair);
@@ -58,14 +60,14 @@ const missingLabel = tr("缺失", "Missing");
 
 async function start() {
   const pickerUrl = inline ? URL.createObjectURL(new Blob([inline.picker], {type:"text/javascript"})) : new URL("./atlas-color-picker.js", import.meta.url);
-  const [{fieldOptions, atlasValue, atlasCategoryColor}, data] = await Promise.all([import(pickerUrl), packed("index.json.packed")]);
+  const [{fieldOptions, atlasValue}, data] = await Promise.all([import(pickerUrl), packed("index.json.packed")]);
   if (inline) URL.revokeObjectURL(pickerUrl);
   const {columns, rows, abstractChunkSize} = data;
   const index = new Map(columns.map((name, i) => [name, i]));
   const get = (row, field) => row[index.get(field)];
-  const categoryFields = new Set(["Technical difficulty tier", "Combined difficulty tier", "Scoring topic", "Corpus source and discipline"]);
+  const categoryFields = new Set(["Technical difficulty tier", "Combined difficulty tier", "Scoring topic"]);
   const integerFields = new Set(["Publication year", "Citations within snapshot"]);
-  const fields = fieldOptions(columns.slice(6, -1).map(name => ({
+  const fields = fieldOptions(columns.slice(6, -1).filter(name => name !== "Corpus source and discipline").map(name => ({
     name, jsType: categoryFields.has(name) ? "string" : "number",
     type: categoryFields.has(name) ? "VARCHAR" : integerFields.has(name) ? "INTEGER" : "DOUBLE",
   })));
@@ -213,6 +215,62 @@ async function start() {
     } catch {}
     return null;
   }
+  let readerRequest;
+  function closeReader() {
+    readerRequest?.abort();
+    $("reader-panel").hidden = true;
+    $("browser").classList.remove("reader-open");
+  }
+  $("close-reader").addEventListener("click", closeReader);
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !$("reader-panel").hidden) closeReader();
+  });
+
+  async function openReader(row) {
+    readerRequest?.abort();
+    const controller = new AbortController();
+    readerRequest = controller;
+    const panel = $("reader-panel");
+    const content = $("reader-content");
+    $("browser").classList.add("reader-open");
+    panel.hidden = false;
+    content.replaceChildren(element("h2", "", get(row,"Title")),
+      element("p", "muted", tr("正在从文献库读取全文…", "Loading full text from library…")));
+    content.scrollTop = 0;
+    try {
+      const response = await fetch(new URL("./api/document/" + get(row,"__row_index__"), location.href), {signal: controller.signal});
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const documentData = await response.json();
+      if (controller.signal.aborted) return;
+      const body = [element("h2", "", get(row,"Title"))];
+      if (Array.isArray(documentData.authors) && documentData.authors.length) {
+        body.push(element("p", "reader-meta", documentData.authors.join(", ")));
+      }
+      if (documentData.journal) body.push(element("p", "reader-meta", documentData.journal));
+      body.push(element("p", "reader-note", tr("库内结构化文本 · 包含已提取的正文、公式、表格和图注","Structured library text · Includes extracted body, formulas, tables and captions")));
+      let abstractStarted = false;
+      for (const item of documentData.content) {
+        if (item.field === "title") continue;
+        let tag = "p", className = "reader-paragraph";
+        if (item.field === "abstract" && !abstractStarted) {
+          body.push(element("h3", "", tr("摘要","Abstract")));
+          abstractStarted = true;
+        }
+        if (item.field === "section_heading") { tag = "h3"; className = "reader-section"; }
+        if (["formula", "table", "algorithm"].includes(item.field)) { tag = "pre"; className = "reader-" + item.field; }
+        if (["figure_caption", "caption", "footnote"].includes(item.field)) className = "reader-caption";
+        body.push(element(tag, className, item.text));
+      }
+      content.replaceChildren(...body);
+      content.scrollTop = 0;
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const retry = element("button", "", tr("重新加载", "Retry"));
+      retry.addEventListener("click", () => openReader(row));
+      content.replaceChildren(element("h2", "", get(row,"Title")), element("p", "", tr("全文加载失败。", "Full text could not be loaded.")), retry);
+    }
+  }
+
   function makeCard(row, highlighted) {
     const card = element("article","article");
     card.append(element("h3","",get(row,"Title") || tr("原记录未提供标题","Title unavailable")));
@@ -223,19 +281,17 @@ async function start() {
       if (match) date = match.slice(1).filter(Boolean).map(part => part.padStart(2,"0")).join("-");
     }
     info.append(element("span","",String(date || missingLabel)), element("span","",get(row,"Journal") || missingLabel));
-    const source = get(row,"Corpus source and discipline");
-    if (!missing(source)) {
-      const badge = element("span","discipline");
-      const dot = element("i");
-      dot.style.background = atlasCategoryColor("Corpus source and discipline",source,"#a6a6a6");
-      badge.append(dot, document.createTextNode(format("Corpus source and discipline",source)));
-      info.append(badge);
+    if (readerEnabled) {
+      const read = element("button", "text-button read-fulltext", tr("阅读全文", "Read full text"));
+      read.type = "button";
+      read.addEventListener("click", () => openReader(row));
+      info.append(read);
     }
     const original = safeUrl(get(row,"__document_original_link"));
     const record = safeUrl(get(row,"Publication URL"));
     const destination = original || record;
     if (destination) {
-      const link = element("a","",original ? tr("打开原文","Open original") : tr("查看文献记录","View document record"));
+      const link = element("a","",original ? (readerEnabled ? tr("期刊页面","Publisher page") : tr("打开原文","Open original")) : tr("查看文献记录","View document record"));
       link.href = destination.href; link.target = "_blank"; link.rel = "noopener noreferrer"; info.append(link);
     }
     card.append(info);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SIMOL 文献筛选</title>
-  <link rel="stylesheet" href="./assets/atlas-simple.css?v=084950bf41ff">
+  <link rel="stylesheet" href="./assets/atlas-simple.css?v=9adc9dbae4bc">
 </head>
 <body>
   <header class="topbar">
@@ -37,8 +37,15 @@
         <button id="prev" type="button">上一页</button><span id="page-count"></span><button id="next" type="button">下一页</button>
       </nav>
     </section>
+    <aside id="reader-panel" class="reader-panel" aria-labelledby="reader-heading" hidden>
+      <div class="reader-header">
+        <strong id="reader-heading">库内全文</strong>
+        <button id="close-reader" type="button">关闭</button>
+      </div>
+      <div id="reader-content" class="reader-content" aria-live="polite"></div>
+    </aside>
   </main>
   <div id="loading" role="status">正在加载文献数据…</div>
-  <script type="module" src="./assets/atlas-simple.js?v=1931a7de5f3f"></script>
+  <script type="module" src="./assets/atlas-simple.js?v=5f1d52de9933"></script>
 </body>
 </html>

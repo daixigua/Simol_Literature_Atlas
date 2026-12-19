@@ -7,7 +7,8 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
       const login = url.pathname === "/api/reader/login" && request.method === "POST";
-      const document = /^\/api\/document\/\d{1,8}$/.test(url.pathname) && request.method === "GET";
+      const documentPath = /^\/api\/document\/\d{1,8}(?:\/(?:(?:source-)?pdf|source-figures|(?:source-)?figure\/\d{1,8}))?$/.test(url.pathname);
+      const document = documentPath && (request.method === "GET" || (request.method === "HEAD" && /\/(?:source-)?pdf$/.test(url.pathname)));
       if (!login && !document) return apiError("Not found", 404);
       const headers = new Headers();
       if (login) {
@@ -18,6 +19,8 @@ export default {
       }
       const cookie = request.headers.get("Cookie");
       if (cookie) headers.set("Cookie", cookie);
+      const range = request.headers.get("Range");
+      if (range && /\/(?:source-)?pdf$/.test(url.pathname)) headers.set("Range", range);
 
       try {
         const body = login ? await request.text() : null;

@@ -302,6 +302,7 @@ async function start() {
     const content = $("reader-content");
     $("browser").classList.add("reader-open");
     panel.hidden = false;
+    content.classList.remove("reader-pdf-mode");
     content.replaceChildren(element("h2", "", get(row,"Title")),
       element("p", "muted", tr("正在从文献库读取全文…", "Loading full text from library…")));
     content.scrollTop = 0;
@@ -320,27 +321,9 @@ async function start() {
       if (!response.ok) throw new Error("HTTP " + response.status);
       const documentData = await response.json();
       if (controller.signal.aborted) return;
-      const body = [element("h2", "", get(row,"Title"))];
-      if (Array.isArray(documentData.authors) && documentData.authors.length) {
-        body.push(element("p", "reader-meta", documentData.authors.join(", ")));
-      }
-      if (documentData.journal) body.push(element("p", "reader-meta", documentData.journal));
-      body.push(element("p", "reader-note", tr("库内结构化文本 · 包含已提取的正文、公式、表格和图注","Structured library text · Includes extracted body, formulas, tables and captions")));
-      let abstractStarted = false;
-      for (const item of documentData.content) {
-        if (item.field === "title") continue;
-        let tag = "p", className = "reader-paragraph";
-        if (item.field === "abstract" && !abstractStarted) {
-          body.push(element("h3", "", tr("摘要","Abstract")));
-          abstractStarted = true;
-        }
-        if (item.field === "section_heading") { tag = "h3"; className = "reader-section"; }
-        if (["formula", "table", "algorithm"].includes(item.field)) { tag = "pre"; className = "reader-" + item.field; }
-        if (["figure_caption", "caption", "footnote"].includes(item.field)) className = "reader-caption";
-        body.push(element(tag, className, item.text));
-      }
-      content.replaceChildren(...body);
-      content.scrollTop = 0;
+      const {renderReaderDocument} = await import("./atlas-reader-media.js?v=9c1f1581b013");
+      if (controller.signal.aborted) return;
+      renderReaderDocument(content, documentData, get(row,"Title"), documentUrl, english, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return;
       const retry = element("button", "", tr("重新加载", "Retry"));

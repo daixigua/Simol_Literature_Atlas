@@ -116,26 +116,10 @@ h1 { font-size: 24px; margin: 0 0 4px; }
 
 .reader-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 16px; }
 .reader-actions .muted { margin: 0; }
-.reader-body { min-width: 0; }
-.reader-formula { max-width: 100%; padding: 8px 4px; margin: 10px 0; overflow-x: auto; white-space: pre-wrap; }
-.reader-formula .katex-display { margin: 0.5em 0; }
-.reader-content .katex { font-size: 1.1em; white-space: normal; }
-.reader-content .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 3px; }
-.reader-content math[display="block"] { overflow-x: auto; }
-.reader-content .reader-paragraph strong { font-weight: 700; }
-.reader-table-wrap { max-width: 100%; overflow-x: auto; margin: 15px 0; }
-.reader-formatted-table { border-collapse: collapse; min-width: 100%; background: #fff; font-size: 13px; }
-.reader-formatted-table caption { text-align: left; font-weight: 600; padding: 6px 0 9px; color: #344960; }
-.reader-formatted-table :is(td,th) { border: 1px solid #cbd5e1; text-align: left; vertical-align: top; padding: 7px 9px; min-width: 42px; white-space: pre-wrap; }
-.reader-formatted-table th { background: #edf3fa; font-weight: 650; }
-.reader-formatted-table tr:nth-child(even) td { background: #f8fafc; }
-.reader-gallery { margin: 12px 0 20px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; }
-.reader-gallery summary { cursor: pointer; color: var(--blue); font-weight: 650; }
-.reader-figure-block { margin: 20px 0; }
-.reader-figure { margin: 14px auto; text-align: center; }
-.reader-figure a { display: inline-block; max-width: 100%; }
-.reader-figure-image { max-width: 100%; height: auto; object-fit: contain; background: #fff; }
-.reader-figure figcaption { text-align: left; margin: 6px 0; }
 .reader-pdf-mode { padding: 8px; display: flex; flex-direction: column; overflow: hidden; }
 .reader-pdf-mode .reader-actions { margin: 0 0 8px; }
-.reader-pdf { border: 0; width: 100%; flex: 1; min-height: 300px; background: #f1f4f8; }
+.reader-pdf { border: 0; width: 100%; flex: 1; min-height: 0; background: #f1f4f8; }
+
+.pdf-only { display: flex; align-items: center; gap: 6px; margin: 10px 0; color: var(--blue); cursor: pointer; }
+.pdf-only input { width: auto; margin: 0; accent-color: var(--blue); }
+.pdf-only .muted { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }

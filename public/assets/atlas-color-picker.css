@@ -119,6 +119,7 @@
 
 .simol-document-header {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
@@ -138,6 +139,11 @@
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.simol-document-panel {
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
 }
 
 .simol-document-abstract {

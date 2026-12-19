@@ -72,7 +72,7 @@ export function mountDocumentDetails(anchor) {
 
   const toggle = element("button", "simol-abstract-toggle", localized("展开摘要", "Show full abstract"));
   toggle.type = "button";
-  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-expanded", "true");
 
   function setExpanded(value) {
     toggle.setAttribute("aria-expanded", String(value));
@@ -95,7 +95,11 @@ export function mountDocumentDetails(anchor) {
     element("h4", "simol-document-scoring", localized("评分", "Scores")),
   );
   anchor.before(header);
+  const panel = anchor.parentElement;
+  const stopMapWheel = event => event.stopPropagation();
+  panel.addEventListener("wheel", stopMapWheel, { passive: true });
   let previousAbstract;
+  let previousTitle;
 
   return {
     update(fields) {
@@ -123,14 +127,19 @@ export function mountDocumentDetails(anchor) {
       } else {
         link.textContent = localized("原记录未提供", "Unavailable");
       }
-      if (text !== previousAbstract || !abstract.textContent) {
+      if (fields.Title !== previousTitle || text !== previousAbstract || !abstract.textContent) {
         abstract.textContent = text || localized("原记录未提供摘要。", "Abstract unavailable.");
         toggle.hidden = !text || text.length <= 240;
-        setExpanded(false);
+        setExpanded(true);
+        panel.scrollTop = 0;
+        previousTitle = fields.Title;
         previousAbstract = text;
       }
     },
-    destroy() { header.remove(); },
+    destroy() {
+      panel.removeEventListener("wheel", stopMapWheel);
+      header.remove();
+    },
   };
 }
 
@@ -138,8 +147,8 @@ export function keepDocumentDetailsInMap(map, tooltip, panel, point, offset) {
   const margin = 2;
   function position() {
     const bounds = map.getBoundingClientRect();
-    panel.style.maxWidth = `${Math.min(500, Math.max(0, bounds.width - 2 * margin))}px`;
-    panel.style.maxHeight = `${Math.min(460, Math.max(0, bounds.height - 2 * margin))}px`;
+    panel.style.maxWidth = `${Math.min(680, Math.max(0, bounds.width - 2 * margin))}px`;
+    panel.style.maxHeight = `${Math.min(720, Math.max(0, bounds.height - 2 * margin))}px`;
     const {width, height} = tooltip.getBoundingClientRect();
     const left = Math.min(Math.max(margin, point.x - width / 2), bounds.width - width - margin);
     const above = point.y - offset - height;

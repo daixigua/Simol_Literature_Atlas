@@ -68,7 +68,7 @@
   <body>
     <aside class="scoring-bar" aria-label="评分覆盖范围">
       <button id="open-scoring-method" type="button">评分方法</button>
-      <span>期刊文献 <strong>10,479</strong> 篇 · <strong>8,480</strong> 篇有技术难度 · <strong>8,465</strong> 篇有引用影响力 · <strong>1,999</strong> 篇未纳入本次评分</span>
+      <span>期刊文献 <strong>36,016</strong> 篇 · <strong>36,016</strong> 篇有技术难度 · <strong>36,015</strong> 篇有引用影响力 · <strong>1</strong> 篇使用主题中位数补齐综合分</span>
       <button class="language-switch" id="switch-language" type="button" aria-label="切换到英文" lang="en">English</button>
     </aside>
     <div id="app" class="embedding-atlas-root"></div>
@@ -90,14 +90,14 @@
         </tbody>
       </table>
       <h3>引用影响力</h3>
-      <p>PageRank 使用原始 v4 快照中 9,136 篇已去重的文献及其 33,310 条语料内引用关系。引用影响力是同主题已匹配文献之间的 PageRank 百分位。</p>
+      <p>本次评分合并 v4 与 v5 的 39,562 份正式文献，引用网络包含 39,354 个去重节点和 192,411 条内部引用关系，PageRank 阻尼系数为 0.85。引用影响力是同主题已匹配文献之间的 PageRank 百分位，反映语料内的引用影响力。</p>
       <h3>综合难度</h3>
-      <p>综合难度为 85% 技术难度加 15% 引用影响力百分位。15 篇文献缺少可靠的 OpenAlex 匹配，综合分使用其主题的引用百分位中位数。这些文献单独的引用影响力留空。</p>
+      <p>综合难度为 85% 技术难度加 15% 引用影响力百分位。图谱中 1 篇文献缺少可靠的 OpenAlex 匹配，综合分使用其主题的引用百分位中位数。这些文献单独的引用影响力留空。</p>
     </dialog>
     <template id="english-interface">
 <aside class="scoring-bar" aria-label="Score coverage">
   <button id="open-scoring-method" type="button">Scoring method</button>
-  <span><strong>10,479</strong> journal documents · <strong>8,480</strong> with technical scores · <strong>8,465</strong> with citation impact scores · <strong>1,999</strong> outside the scoring snapshot</span>
+  <span><strong>36,016</strong> journal documents · <strong>36,016</strong> with technical scores · <strong>36,015</strong> with citation impact scores · <strong>1</strong> with citation impact imputed for the combined score</span>
   <button class="language-switch" id="switch-language" type="button" aria-label="Switch to Chinese" lang="zh-CN">中文</button>
 </aside>
 <dialog id="scoring-method" class="scoring-dialog" aria-labelledby="scoring-title">
@@ -118,9 +118,9 @@
     </tbody>
   </table>
   <h3>Citation impact</h3>
-  <p>PageRank uses 33,310 citation links among 9,136 deduplicated documents in the original v4 snapshot. The citation impact score is the PageRank percentile among matched papers in the same topic.</p>
+  <p>The merged v4 and v5 scoring snapshot contains 39,562 documents. PageRank uses 192,411 internal citation links among 39,354 deduplicated works, with damping of 0.85. The citation impact score is the within-topic PageRank percentile among matched documents, measuring influence within this corpus.</p>
   <h3>Combined difficulty</h3>
-  <p>The combined score uses 85% technical difficulty and 15% citation impact percentile. For 15 papers without a reliable OpenAlex match, it uses the topic median citation percentile. Those papers have a blank citation impact score.</p>
+  <p>The combined score uses 85% technical difficulty and 15% citation impact percentile. For 1 displayed paper without a reliable OpenAlex match, it uses the topic median citation percentile. That paper has a blank citation impact score.</p>
 </dialog>
     </template>
     <script type="module">
@@ -151,7 +151,7 @@
         }
       });
 
-      const entry = english ? "./assets/index-en-c30e99b968fa.js" : "./assets/index-zh-c1b4c486d85e.js";
+      const entry = english ? "./assets/index-en-20741d986513.js" : "./assets/index-zh-310f68d86cf8.js";
       try {
         await import(entry);
       } catch {

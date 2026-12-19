@@ -84,6 +84,224 @@ const count = n => n.toLocaleString(english ? "en" : "zh-CN");
 const missing = value => value === null || value === undefined || value === "";
 const missingLabel = tr("缺失", "Missing");
 
+// Keep the decoder on this site. A small preview can paint before PDF.js is ready.
+const pdfRoot = new URL("./pdfjs-6.5.438/", import.meta.url).href;
+let decoder;
+function loadDecoder() {
+  if (!decoder) decoder = import(pdfRoot + "pdf.min.mjs").then(async lib => {
+    lib.GlobalWorkerOptions.workerSrc = pdfRoot + "pdf.worker.min.mjs";
+    const worker = new lib.PDFWorker();
+    await worker.promise;
+    return {lib, worker};
+  }).catch(error => {decoder = null; throw error;});
+  return decoder;
+}
+const saveData = Boolean(navigator.connection?.saveData);
+
+function showPages(content, base, info, first, controller) {
+  const signal = controller.signal;
+  const toolbar = element("div", "pdf-tools");
+  const scroller = element("div", "paper-scroll");
+  scroller.tabIndex = 0;
+  scroller.setAttribute("role","region");
+  scroller.setAttribute("aria-label",tr("文献页面","Article pages"));
+  const stack = element("div", "paper-stack");
+  scroller.append(stack);
+  let current = 1, zoom = 100, idle, tick, reshape;
+  const workers = new Map();
+  function tool(label, hint, fn) {
+    const button = element("button", "", label);
+    button.type = "button";
+    button.title = hint;
+    button.setAttribute("aria-label",hint);
+    button.onclick = fn;
+    return button;
+  }
+  const pageNum = element("input", "pdf-number");
+  pageNum.type="number"; pageNum.min=1; pageNum.max=info.pages; pageNum.value=1;
+  pageNum.setAttribute("aria-label",tr("跳至第几页","Jump to page"));
+  const prev = tool("‹",tr("上一页","Previous page"),()=>go(current-1));
+  const next = tool("›",tr("下一页","Next page"),()=>go(current+1));
+  const out = tool("−",tr("缩小","Zoom out"),()=>scale(zoom-25));
+  const fit = tool("100%",tr("适合宽度","Fit width"),()=>scale(100));
+  const plus = tool("+",tr("放大","Zoom in"),()=>scale(zoom+25));
+  const quality = element("span","pdf-quality");
+  const wide = tool(tr("大屏","Expand"),tr("切换大屏阅读","Toggle wide view"),()=>{
+    $("reader-panel").classList.toggle("reader-wide");
+    const expanded=$("reader-panel").classList.contains("reader-wide");
+    wide.setAttribute("aria-pressed",String(expanded));
+    wide.textContent=expanded?tr("还原","Restore"):tr("大屏","Expand");
+  });
+  if ($("reader-panel").classList.contains("reader-wide")) wide.textContent=tr("还原","Restore");
+  toolbar.append(prev,pageNum,element("span","pdf-total","/ "+info.pages),next,out,fit,plus,quality,wide);
+  const pages = [null];
+  for (let i=1;i<=info.pages;i++) {
+    const paper = element("div","paper");
+    paper.dataset.page=i;
+    paper.setAttribute("aria-label",tr("第 "+i+" 页","Page "+i));
+    stack.append(paper);
+    pages.push(paper);
+  }
+  content.append(toolbar,scroller);
+  const active = (i, job) => !signal.aborted && workers.get(i)===job;
+  function stop(i) {
+    const job = workers.get(i);
+    if (!job) return;
+    workers.delete(i);
+    job.abort.abort();
+    job.task?.cancel();
+    if (job.url) URL.revokeObjectURL(job.url);
+    pages[i].replaceChildren();
+  }
+  function preview(i) {
+    if (i<1 || i>info.pages || signal.aborted || workers.has(i)) return;
+    const job = {abort:new AbortController()};
+    workers.set(i,job);
+    const box = pages[i];
+    const load = async () => {
+      let blob;
+      if (i===1 && first) {blob=first; first=null;}
+      else {
+        const r=await fetch(base+"/preview/"+i, {signal:job.abort.signal,priority: i===current ? "high" : "low"});
+        if (!r.ok || r.headers.get("X-Reader-Revision")!==info.revision) throw Error("preview");
+        blob=await r.blob();
+      }
+      if (!active(i,job)) return;
+      const img=element("img","page-preview");
+      img.alt=box.getAttribute("aria-label");
+      job.url=URL.createObjectURL(blob);
+      img.src=job.url;
+      await img.decode();
+      if (!active(i,job)) return;
+      if (i===1) stack.style.setProperty("--page-ratio",img.naturalWidth+"/"+img.naturalHeight);
+      box.style.aspectRatio=img.naturalWidth+"/"+img.naturalHeight;
+      if (!job.ready) box.replaceChildren(img);
+      if (i===current) schedule(40);
+    };
+    load().catch(()=>{
+      if (!active(i,job) || job.ready) return;
+      box.replaceChildren(tool(tr("重新加载本页","Retry page"),tr("重新加载本页","Retry page"),()=>{
+        stop(i); preview(i); schedule();
+      }));
+    });
+  }
+  async function sharpen(i) {
+    const job=workers.get(i), box=pages[i];
+    if (!job || job.busy || !box.clientWidth) return;
+    const width=box.clientWidth;
+    if (job.ready && job.width===width) {
+      quality.textContent=tr("高清","HD");
+      return;
+    }
+    job.busy=true;
+    let pdf;
+    try {
+      const {lib,worker}=await loadDecoder();
+      if (!active(i,job) || current!==i) return;
+      const r=await fetch(base+"/page/"+i,{signal:job.abort.signal,priority:"high"});
+      if (!r.ok || r.headers.get("X-Reader-Revision")!==info.revision) throw Error("page");
+      const data=await r.arrayBuffer();
+      if (!active(i,job)) return;
+      pdf=lib.getDocument({data,worker,isEvalSupported:false,enableXfa:false,
+        cMapUrl:pdfRoot+"cmaps/", cMapPacked:true, standardFontDataUrl:pdfRoot+"standard_fonts/",
+        wasmUrl:pdfRoot+"wasm/",iccUrl:pdfRoot+"iccs/"});
+      const doc=await pdf.promise;
+      const page=await doc.getPage(1);
+      if (!active(i,job)) return;
+      const size=page.getViewport({scale:1});
+      const viewport=page.getViewport({scale:width/size.width});
+      const ratio=Math.min(Math.max(devicePixelRatio,1.65),2.5,Math.sqrt(9000000/(width*viewport.height)));
+      const canvas=element("canvas","pdf-canvas");
+      canvas.width=Math.ceil(width*ratio);
+      canvas.height=Math.ceil(viewport.height*ratio);
+      job.task=page.render({canvas,viewport,transform:[ratio,0,0,ratio,0,0]});
+      await job.task.promise;
+      if (!active(i,job)) return;
+      const layer=element("div","pdf-text");
+      layer.style.setProperty("--total-scale-factor",viewport.scale*viewport.userUnit);
+      layer.style.setProperty("--scale-round-x","1px");
+      layer.style.setProperty("--scale-round-y","1px");
+      box.style.aspectRatio=size.width+"/"+size.height;
+      box.replaceChildren(canvas,layer);
+      job.ready=true;
+      job.width=width;
+      if (i===current) quality.textContent=tr("高清","HD");
+      await new lib.TextLayer({textContentSource:page.streamTextContent(),container:layer,viewport}).render();
+    } catch {
+      if (active(i,job) && i===current && !job.ready) quality.textContent=tr("预览","Preview");
+    } finally {
+      job.busy=false;
+      job.task=null;
+      if (pdf) await pdf.destroy().catch(()=>{});
+      if (active(i,job) && i===current && box.clientWidth!==width) schedule();
+    }
+  }
+  function schedule(delay=160) {
+    clearTimeout(idle);
+    if (signal.aborted) return;
+    idle=setTimeout(()=>{
+      if (!saveData) {preview(current+1);preview(current-1);}
+      sharpen(current);
+    },delay);
+  }
+  function update(i) {
+    current=i;
+    if (document.activeElement!==pageNum) pageNum.value=i;
+    prev.disabled=i===1;
+    next.disabled=i===info.pages;
+    quality.textContent=workers.get(i)?.ready ? tr("高清","HD") : tr("预览","Preview");
+    for (const n of workers.keys()) if (Math.abs(n-i)>1) stop(n);
+    preview(i);
+    schedule();
+  }
+  function go(n) {
+    const i=Math.min(info.pages,Math.max(1,Math.round(Number(n)||1)));
+    pageNum.value=i;
+    scroller.scrollTop=pages[i].offsetTop;
+    update(i);
+  }
+  function scale(value) {
+    zoom=Math.min(300,Math.max(50,value));
+    out.disabled=zoom===50;plus.disabled=zoom===300;
+    fit.textContent=zoom+"%";
+    const page=pages[current];
+    const position=(scroller.scrollTop-page.offsetTop)/page.offsetHeight;
+    stack.style.width=zoom+"%";
+    scroller.scrollTop=page.offsetTop+page.offsetHeight*position;
+    scroller.scrollLeft=(scroller.scrollWidth-scroller.clientWidth)/2;
+    schedule();
+  }
+  pageNum.onchange=()=>go(pageNum.value);
+  pageNum.onkeydown=e=>{if(e.key==="Enter")pageNum.blur();};
+  scroller.onkeydown=e=>{
+    if (e.key==="ArrowRight" || e.key==="ArrowLeft") {
+      e.preventDefault();go(current+(e.key==="ArrowRight"?1:-1));
+    }
+  };
+  scroller.onscroll=()=>{
+    if (tick) return;
+    tick=requestAnimationFrame(()=>{
+      tick=0;
+      const mid=scroller.scrollTop+Math.min(scroller.clientHeight*.4, pages[current].offsetHeight*.5);
+      let i=current;
+      while (i>1 && pages[i].offsetTop>mid) i--;
+      while (i<info.pages && pages[i+1].offsetTop<=mid) i++;
+      if (i!==current) update(i);
+      else schedule();
+    });
+  };
+  const resize=new ResizeObserver(()=>{
+    clearTimeout(reshape);reshape=setTimeout(schedule,150);
+  });
+  resize.observe(scroller);
+  signal.addEventListener("abort",()=>{
+    resize.disconnect();clearTimeout(reshape);clearTimeout(idle);cancelAnimationFrame(tick);
+    for (const n of workers.keys()) stop(n);
+  },{once:true});
+  update(1);
+  scroller.focus({preventScroll:true});
+}
+
 async function start() {
   const pickerUrl = inline ? URL.createObjectURL(new Blob([inline.picker], {type:"text/javascript"})) : new URL("./atlas-color-picker.js", import.meta.url);
   const [{fieldOptions, atlasValue}, data] = await Promise.all([import(pickerUrl), packed("index.json.packed"), unlockSharedLink()]);
@@ -263,6 +481,11 @@ async function start() {
       const {states} = await res.json();
       if (typeof states !== "string" || states.length !== rows.length || states === pdfStates) return;
       pdfStates = states;
+      if (!saveData && !decoder) {
+        const warm=()=>loadDecoder().catch(()=>{});
+        if (window.requestIdleCallback) requestIdleCallback(warm,{timeout:2500});
+        else setTimeout(warm,600);
+      }
       pdfKind.replaceChildren(option("", tr("全部文献", "All articles") + " · " + count(rows.length)),
         ...Object.entries(pdfNames).map(([id, label]) => option(id, label + " · " + count(states.split(id).length - 1))));
       pdfLabel.hidden = false;
@@ -273,6 +496,7 @@ async function start() {
   function closeReader() {
     readerRequest?.abort();
     $("reader-content").replaceChildren();
+    $("reader-panel").classList.remove("reader-wide");
     $("reader-panel").hidden = true;
     $("browser").classList.remove("reader-open");
   }
@@ -338,18 +562,28 @@ async function start() {
     content.scrollTop = 0;
     try {
       const documentUrl = new URL("./api/document/" + get(row,"__row_index__"), location.href);
-      let response = await fetch(documentUrl, {signal: controller.signal});
+      const previewUrl = documentUrl.href + "/preview/1";
+      const firstRequest = () => fetch(previewUrl, {signal: controller.signal, priority:"high"});
+      let response = await firstRequest();
       if (response.status === 401 && sharedReaderCode) {
         await unlockSharedLink();
         if (controller.signal.aborted) return;
-        response = await fetch(documentUrl, {signal: controller.signal});
+        response = await firstRequest();
       }
       if (response.status === 401) {
         if (!controller.signal.aborted) requestReaderCode(row, controller);
         return;
       }
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const documentData = await response.json();
+      let first = null, documentData;
+      if (response.ok && response.headers.get("X-Reader-Info")) {
+        documentData = JSON.parse(response.headers.get("X-Reader-Info"));
+        first = await response.blob();
+      } else {
+        // A missing derivative or an older origin still has the native PDF route.
+        response = await fetch(documentUrl, {signal: controller.signal});
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        documentData = await response.json();
+      }
       if (controller.signal.aborted) return;
       if (pdfState(row) === "p" && !documentData.pending) refreshPdfs();
       if (!documentData.has_pdf) {
@@ -374,7 +608,12 @@ async function start() {
       const pdf = documentUrl.href + "/pdf";
       const actions = element("div", "reader-actions");
       const full = element("a", "button", tr("在新标签页打开 PDF", "Open PDF in new tab"));
-      full.href = pdf;
+      full.href = first ? documentUrl.href + "/stream" : pdf;
+      const original = element("a","button",tr("下载 PDF","Download PDF"));
+      original.href = pdf;
+      original.download = documentData.version === "reconstructed" ? "reconstructed.pdf" : "article.pdf";
+      original.target = "_blank";
+      original.rel = "noopener noreferrer";
       full.target = "_blank";
       full.rel = "noopener noreferrer";
       const details = [];
@@ -391,6 +630,13 @@ async function start() {
         actions.append(element("span", "reconstruction-note", notes.join(tr("，", ". "))));
       }
       actions.prepend(full, element("span", "muted", details.join(" · ")));
+      if (first) {
+        actions.insertBefore(original,full.nextSibling);
+        content.classList.add("reader-pdf-mode");
+        content.replaceChildren(actions);
+        showPages(content,documentUrl.href,documentData,first,controller);
+        return;
+      }
       const frame = element("iframe", "reader-pdf");
       frame.title = get(row, "Title") || tr("原文 PDF", "Article PDF");
       frame.src = pdf;
@@ -419,6 +665,19 @@ async function start() {
         : pdfState(row) === "r" ? tr("阅读重建 PDF", "Read reconstructed PDF")
         : pdfState(row) === "p" ? tr("优先获取 PDF", "Fetch PDF") : tr("阅读 PDF", "Read PDF"));
       read.type = "button";
+      let hover;
+      const hint=()=>{
+        clearTimeout(hover);
+        if (saveData || !pdfStates || !["y","r"].includes(pdfState(row))) return;
+        hover=setTimeout(()=>{
+          if (!read.isConnected) return;
+          const link=new URL("./api/document/"+get(row,"__row_index__")+"/preview/1",location.href);
+          fetch(link,{priority:"low"}).then(r=>r.blob()).catch(()=>{});
+        },230);
+      };
+      read.addEventListener("mouseenter",hint);
+      read.addEventListener("focus",hint);
+      for (const event of ["blur","mouseleave","click"]) read.addEventListener(event,()=>clearTimeout(hover));
       read.addEventListener("click", () => openReader(row));
       info.append(read);
     }

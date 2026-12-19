@@ -8,6 +8,32 @@ const $ = id => document.getElementById(id);
 const embedded = $("simple-embedded-data");
 const inline = embedded ? JSON.parse(embedded.textContent) : null;
 const readerEnabled = document.querySelector('meta[name="atlas-reader"]')?.content === "enabled";
+// A shared library link supplies the access code in its fragment. Remove it
+// from the address bar before saving the browser's ordinary filter state.
+let sharedReaderCode = null;
+if (readerEnabled && url.hash.startsWith("#reader=")) {
+  sharedReaderCode = new URLSearchParams(url.hash.slice(1)).get("reader");
+  url.hash = "";
+  try { history.replaceState(null, "", url.href); } catch {}
+}
+async function loginReader(code, signal) {
+  return fetch(new URL("./api/reader/login", location.href), {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({code}),
+    signal,
+  });
+}
+async function unlockSharedLink() {
+  if (!sharedReaderCode) return;
+  try {
+    const response = await loginReader(sharedReaderCode);
+    if (response.ok || response.status === 401) sharedReaderCode = null;
+  } catch {
+    // Keep the code in memory so opening a document can retry the connection.
+  }
+}
+
 const labels = {
   "full-view": ["完整版", "Full atlas"], "page-title": ["文献筛选 · 简洁版", "Literature browser · Simple view"],
   "language-switch": ["English", "中文"], "filter-title": ["筛选条件", "Filters"],
@@ -60,7 +86,7 @@ const missingLabel = tr("缺失", "Missing");
 
 async function start() {
   const pickerUrl = inline ? URL.createObjectURL(new Blob([inline.picker], {type:"text/javascript"})) : new URL("./atlas-color-picker.js", import.meta.url);
-  const [{fieldOptions, atlasValue}, data] = await Promise.all([import(pickerUrl), packed("index.json.packed")]);
+  const [{fieldOptions, atlasValue}, data] = await Promise.all([import(pickerUrl), packed("index.json.packed"), unlockSharedLink()]);
   if (inline) URL.revokeObjectURL(pickerUrl);
   const {columns, rows, abstractChunkSize} = data;
   const index = new Map(columns.map((name, i) => [name, i]));
@@ -249,12 +275,7 @@ async function start() {
       submit.disabled = true;
       status.textContent = tr("正在验证…", "Checking…");
       try {
-        const response = await fetch(new URL("./api/reader/login", location.href), {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({code:input.value.trim()}),
-          signal: controller.signal,
-        });
+        const response = await loginReader(input.value.trim(), controller.signal);
         if (controller.signal.aborted) return;
         if (response.status === 401) {
           status.textContent = tr("访问码不正确，请重试。", "Incorrect access code. Try again.");
@@ -285,7 +306,13 @@ async function start() {
       element("p", "muted", tr("正在从文献库读取全文…", "Loading full text from library…")));
     content.scrollTop = 0;
     try {
-      const response = await fetch(new URL("./api/document/" + get(row,"__row_index__"), location.href), {signal: controller.signal});
+      const documentUrl = new URL("./api/document/" + get(row,"__row_index__"), location.href);
+      let response = await fetch(documentUrl, {signal: controller.signal});
+      if (response.status === 401 && sharedReaderCode) {
+        await unlockSharedLink();
+        if (controller.signal.aborted) return;
+        response = await fetch(documentUrl, {signal: controller.signal});
+      }
       if (response.status === 401) {
         if (!controller.signal.aborted) requestReaderCode(row, controller);
         return;

@@ -80,9 +80,15 @@ async function start() {
     }
     return atlasValue(field, value);
   };
+  const tierOrder = ["Easy", "Medium", "Hard"];
+  function compare(field, a, b) {
+    if (typeof a === "number") return a - b;
+    if (field.endsWith(" difficulty tier")) return tierOrder.indexOf(a) - tierOrder.indexOf(b);
+    return format(field,a).localeCompare(format(field,b),document.documentElement.lang);
+  }
   const categoryChoices = new Map([...categoryFields].map(field => [
     field, [...new Set(rows.map(row => get(row, field)).filter(value => !missing(value)))]
-      .sort((a,b) => format(field,a).localeCompare(format(field,b), document.documentElement.lang)),
+      .sort((a,b) => compare(field,a,b)),
   ]));
   function populateFields(select, includeTitle = false) {
     for (const field of fields) {
@@ -275,7 +281,7 @@ async function start() {
       const left = get(a,state.sort), right = get(b,state.sort);
       if (missing(left)) return missing(right) ? 0 : 1;
       if (missing(right)) return -1;
-      return direction * (typeof left === "number" ? left-right : format(state.sort,left).localeCompare(format(state.sort,right),document.documentElement.lang));
+      return direction * compare(state.sort,left,right);
     });
     const totalPages = Math.ceil(selected.length / PAGE_SIZE);
     state.page = Math.min(state.page, Math.max(0,totalPages-1));

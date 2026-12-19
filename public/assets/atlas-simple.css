@@ -110,3 +110,6 @@ h1 { font-size: 24px; margin: 0 0 4px; }
   #browser.reader-open { grid-template-columns: 1fr; }
   .reader-panel { left: 8px; width: auto; }
 }
+.reader-login { max-width: 420px; }
+.reader-login button { margin-top: 12px; }
+.reader-login label { font-size: 14px; font-weight: 600; }

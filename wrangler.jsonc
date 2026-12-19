@@ -2,6 +2,19 @@
   "name": "simol-literature-atlas",
   "compatibility_date": "2026-12-18",
   "assets": {
-    "directory": "./public"
-  }
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/simple",
+      "/simple.html"
+    ]
+  },
+  "main": "worker.js",
+  "vpc_services": [
+    {
+      "binding": "LITERATURE_READER",
+      "service_id": "01a28e38-ab04-7363-b425-f515e60fedc0"
+    }
+  ]
 }

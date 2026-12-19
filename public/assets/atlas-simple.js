@@ -226,6 +226,53 @@ async function start() {
     if (event.key === "Escape" && !$("reader-panel").hidden) closeReader();
   });
 
+  function requestReaderCode(row, controller) {
+    const content = $("reader-content");
+    const form = element("form", "reader-login");
+    const label = element("label", "", tr("实验室全文访问码", "Library access code"));
+    label.htmlFor = "reader-access-code";
+    const input = element("input");
+    input.id = label.htmlFor;
+    input.type = "password";
+    input.autocomplete = "current-password";
+    input.required = true;
+    const submit = element("button", "", tr("解锁全文", "Unlock full text"));
+    submit.type = "submit";
+    const status = element("p", "muted");
+    status.setAttribute("role", "status");
+    form.append(label, input, submit, status);
+    content.replaceChildren(element("h2", "", get(row,"Title")),
+      element("p", "", tr("首次阅读请输入组内共享访问码。浏览器会记住访问状态 30 天。", "Enter the shared lab access code. This browser will remember access for 30 days.")), form);
+    input.focus();
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      status.textContent = tr("正在验证…", "Checking…");
+      try {
+        const response = await fetch(new URL("./api/reader/login", location.href), {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({code:input.value.trim()}),
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          status.textContent = tr("访问码不正确，请重试。", "Incorrect access code. Try again.");
+          input.select();
+        } else if (response.ok) {
+          input.value = "";
+          await openReader(row);
+        } else {
+          throw new Error("HTTP " + response.status);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) status.textContent = tr("验证失败，请重试。", "Unable to verify. Try again.");
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+
   async function openReader(row) {
     readerRequest?.abort();
     const controller = new AbortController();
@@ -239,6 +286,10 @@ async function start() {
     content.scrollTop = 0;
     try {
       const response = await fetch(new URL("./api/document/" + get(row,"__row_index__"), location.href), {signal: controller.signal});
+      if (response.status === 401) {
+        if (!controller.signal.aborted) requestReaderCode(row, controller);
+        return;
+      }
       if (!response.ok) throw new Error("HTTP " + response.status);
       const documentData = await response.json();
       if (controller.signal.aborted) return;

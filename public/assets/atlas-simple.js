@@ -42,7 +42,7 @@ const labels = {
   "sort-title": ["排序", "Sort"], "sort-label": ["排序依据", "Sort by"],
   "direction-label": ["排序方向", "Sort direction"], "results-title": ["筛选结果", "Results"],
   "prev": ["上一页", "Previous"], "next": ["下一页", "Next"],
-  "reader-heading": ["原文 PDF", "Article PDF"], "close-reader": ["关闭", "Close"],
+  "reader-heading": ["文献阅读", "Article reader"], "close-reader": ["关闭", "Close"],
   "loading": ["正在加载文献数据…", "Loading literature…"],
 };
 for (const [id, pair] of Object.entries(labels)) $(id).textContent = tr(...pair);
@@ -131,7 +131,7 @@ async function start() {
   try {
     const saved = JSON.parse(decodeURIComponent(url.hash.slice(1)));
     if (typeof saved.search === "string") state.search = saved.search;
-    if (readerEnabled && saved.pdfOnly === true) state.pdfOnly = true;
+    if (readerEnabled && ["y", "r"].includes(saved.pdfKind)) state.pdfKind = saved.pdfKind;
     if (names.has(saved.sort)) state.sort = saved.sort;
     if (saved.direction === "asc") state.direction = "asc";
     if (Array.isArray(saved.filters)) state.filters = saved.filters.filter(f => f && names.has(f.field) && f.field !== "Title").map(f => ({
@@ -244,14 +244,16 @@ async function start() {
   }
   let readerRequest;
   let pdfStates = "";
-  const pdfOnly = element("input");
-  pdfOnly.type = "checkbox";
+  const pdfKind = element("select");
   const pdfLabel = element("label", "pdf-only");
-  const pdfCount = element("span", "muted");
+  const pdfNames = {
+    y: tr("来源 PDF（含作者稿）", "Source PDFs incl. manuscripts"),
+    r: tr("重建 PDF", "Reconstructed PDFs"),
+  };
   pdfLabel.hidden = true;
-  pdfLabel.append(pdfOnly, tr("仅显示有 PDF 的文献", "Only articles with PDFs"), pdfCount);
+  pdfLabel.append(tr("PDF 版本", "PDF edition"), pdfKind);
   $("search").after(pdfLabel);
-  pdfOnly.addEventListener("change", () => {state.pdfOnly = pdfOnly.checked; changed();});
+  pdfKind.addEventListener("change", () => {state.pdfKind = pdfKind.value; changed();});
   const pdfState = row => pdfStates[get(row,"__row_index__")];
   async function refreshPdfs() {
     if (!readerEnabled) return;
@@ -261,9 +263,10 @@ async function start() {
       const {states} = await res.json();
       if (typeof states !== "string" || states.length !== rows.length || states === pdfStates) return;
       pdfStates = states;
-      pdfCount.textContent = count(states.split("y").length - 1);
+      pdfKind.replaceChildren(option("", tr("全部文献", "All articles") + " · " + count(rows.length)),
+        ...Object.entries(pdfNames).map(([id, label]) => option(id, label + " · " + count(states.split(id).length - 1))));
       pdfLabel.hidden = false;
-      pdfOnly.checked = Boolean(state.pdfOnly);
+      pdfKind.value = state.pdfKind || "";
       render();
     } catch { /* The main catalog remains available during a library outage. */ }
   }
@@ -331,7 +334,7 @@ async function start() {
     panel.hidden = false;
     content.classList.remove("reader-pdf-mode");
     content.replaceChildren(element("h2", "", get(row,"Title")),
-      element("p", "muted", pdfState(row) === "p" ? tr("正在优先获取并核验原文 PDF…", "Fetching and verifying this PDF…") : tr("正在读取原文 PDF…", "Loading article PDF…")));
+      element("p", "muted", pdfState(row) === "p" ? tr("正在优先获取并核验原文 PDF…", "Fetching and verifying this PDF…") : tr("正在读取 PDF…", "Loading article PDF…")));
     content.scrollTop = 0;
     try {
       const documentUrl = new URL("./api/document/" + get(row,"__row_index__"), location.href);
@@ -377,8 +380,17 @@ async function start() {
       const details = [];
       if (documentData.pages) details.push(tr(documentData.pages + " 页", documentData.pages + " pages"));
       if (documentData.version === "acceptedVersion") details.push(tr("作者接受稿", "Accepted manuscript"));
-      if (documentData.version === "submittedVersion") details.push(tr("预印本", "Preprint"));
-      actions.append(full, element("span", "muted", details.join(" · ")));
+      if (documentData.version === "submittedVersion") details.push(tr("投稿稿或预印本", "Submitted manuscript or preprint"));
+      if (documentData.version === "repository") details.push(tr("存档版本", "Repository copy"));
+      if (documentData.version === "reconstructed") {
+        details.push(tr("重建 PDF", "Reconstructed PDF"), documentData.source);
+        const notes = [tr("页码、版式可能与原刊不同", "Pagination and layout may differ from the original")];
+        if (documentData.missing_figures) notes.push(tr(documentData.missing_figures + " 处缺原图", documentData.missing_figures + " missing figures"));
+        if (documentData.missing_formulas) notes.push(tr(documentData.missing_formulas + " 处缺公式图片", documentData.missing_formulas + " missing formula images"));
+        if (documentData.missing_tables) notes.push(tr(documentData.missing_tables + " 处缺表格图片", documentData.missing_tables + " missing table images"));
+        actions.append(element("span", "reconstruction-note", notes.join(tr("，", ". "))));
+      }
+      actions.prepend(full, element("span", "muted", details.join(" · ")));
       const frame = element("iframe", "reader-pdf");
       frame.title = get(row, "Title") || tr("原文 PDF", "Article PDF");
       frame.src = pdf;
@@ -404,6 +416,7 @@ async function start() {
     info.append(element("span","",String(date || missingLabel)), element("span","",get(row,"Journal") || missingLabel));
     if (readerEnabled) {
       const read = element("button", "text-button read-fulltext", pdfState(row) === "n" ? tr("暂无 PDF", "PDF unavailable")
+        : pdfState(row) === "r" ? tr("阅读重建 PDF", "Read reconstructed PDF")
         : pdfState(row) === "p" ? tr("优先获取 PDF", "Fetch PDF") : tr("阅读 PDF", "Read PDF"));
       read.type = "button";
       read.addEventListener("click", () => openReader(row));
@@ -453,7 +466,7 @@ async function start() {
   function render() {
     const filters = state.filters.filter(active);
     const search = state.search.trim().toLocaleLowerCase();
-    const selected = rows.filter(row => (!pdfStates || !state.pdfOnly || pdfState(row) === "y") && (!search || [get(row,"Title"),get(row,"Journal")].some(value => value?.toLocaleLowerCase().includes(search))) && filters.every(filter => matches(row,filter)));
+    const selected = rows.filter(row => (!pdfStates || !state.pdfKind || pdfState(row) === state.pdfKind) && (!search || [get(row,"Title"),get(row,"Journal")].some(value => value?.toLocaleLowerCase().includes(search))) && filters.every(filter => matches(row,filter)));
     const direction = state.direction === "asc" ? 1 : -1;
     selected.sort((a,b) => {
       const left = get(a,state.sort), right = get(b,state.sort);
@@ -466,7 +479,7 @@ async function start() {
     const start = state.page * PAGE_SIZE;
     $("result-count").textContent = tr("符合条件 "+count(selected.length)+" / "+count(rows.length)+" 篇文献",""+count(selected.length)+" of "+count(rows.length)+" articles match") + (selected.length ? tr(" · 显示 "," · Showing ")+count(start+1)+"–"+count(Math.min(start+PAGE_SIZE,selected.length)) : "");
     const descriptions = [...filters.map(describe)];
-    if (pdfStates && state.pdfOnly) descriptions.unshift(tr("有 PDF", "PDF available"));
+    if (pdfStates && state.pdfKind) descriptions.unshift(pdfNames[state.pdfKind]);
     if (search) descriptions.unshift(tr("关键词：","Keyword: ")+state.search.trim());
     descriptions.push(tr("排序：","Sort: ")+fieldName(state.sort)+" "+(state.direction === "asc" ? "↑" : "↓"));
     $("active-conditions").replaceChildren(...descriptions.map(value => element("span","condition",value)));
@@ -486,7 +499,7 @@ async function start() {
   $("sort-field").addEventListener("change", () => {state.sort = $("sort-field").value; changed();});
   $("sort-direction").addEventListener("change", () => {state.direction = $("sort-direction").value; changed();});
   $("add-filter").addEventListener("click", () => {state.filters.push(newFilter(fields.find(field => !state.filters.some(f => f.field === field.value))?.value || fields[0].value)); buildFilters(); changed();});
-  $("reset").addEventListener("click", () => {state = defaultState(); pdfOnly.checked = false; $("search").value = ""; $("sort-field").value = state.sort; $("sort-direction").value = state.direction; buildFilters(); render();});
+  $("reset").addEventListener("click", () => {state = defaultState(); pdfKind.value = ""; $("search").value = ""; $("sort-field").value = state.sort; $("sort-direction").value = state.direction; buildFilters(); render();});
   for (const [id,offset] of [["prev",-1],["next",1]]) $(id).addEventListener("click", () => {state.page+=offset; render(); $("results-title").scrollIntoView({block:"center"});});
   buildFilters();
   render();

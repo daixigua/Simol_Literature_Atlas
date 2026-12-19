@@ -120,6 +120,6 @@ h1 { font-size: 24px; margin: 0 0 4px; }
 .reader-pdf-mode .reader-actions { margin: 0 0 8px; }
 .reader-pdf { border: 0; width: 100%; flex: 1; min-height: 0; background: #f1f4f8; }
 
-.pdf-only { display: flex; align-items: center; gap: 6px; margin: 10px 0; color: var(--blue); cursor: pointer; }
-.pdf-only input { width: auto; margin: 0; accent-color: var(--blue); }
-.pdf-only .muted { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }
+.pdf-only { display: grid; gap: 4px; margin: 12px 0; font-weight: 600; }
+.pdf-only select { width: 100%; min-width: 0; font-weight: 400; }
+.reconstruction-note { flex-basis: 100%; padding: 5px 9px; font-size: 12px; line-height: 1.5; color: #6e4d19; background: #fff7e7; border-radius: 4px; }
